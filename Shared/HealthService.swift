@@ -116,7 +116,7 @@ final class HealthService: ObservableObject {
             options: .cumulativeSum
         )
         guard let stats = try? await descriptor.result(for: store) else { return nil }
-        return stats?.sumQuantity()?.doubleValue(for: unit)
+        return stats.sumQuantity()?.doubleValue(for: unit)
     }
 
     /// Age from the Health profile, used for a default maximum heart rate.
