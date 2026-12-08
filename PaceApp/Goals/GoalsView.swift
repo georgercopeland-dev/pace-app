@@ -86,41 +86,7 @@ struct AddGoalView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Picker("Goal", selection: $kind) {
-                    ForEach(GoalKind.allCases) { Text($0.title).tag($0) }
-                }
-                switch kind {
-                case .weeklyKm, .monthlyKm, .yearlyKm:
-                    Stepper("\(Int(km)) km", value: $km, in: 1...5000, step: kind == .yearlyKm ? 50 : (kind == .monthlyKm ? 10 : 1))
-                case .runsPerWeek:
-                    Stepper("\(Int(runsPerWeek)) runs", value: $runsPerWeek, in: 1...14)
-                case .raceTime:
-                    Picker("Distance", selection: $raceDistance) {
-                        ForEach(Records.distances) { Text($0.name).tag($0.name) }
-                    }
-                    HStack {
-                        Picker("Minutes", selection: $minutes) {
-                            ForEach(0..<360, id: \.self) { Text("\($0) min").tag($0) }
-                        }
-                        Picker("Seconds", selection: $seconds) {
-                            ForEach(0..<60, id: \.self) { Text("\($0) s").tag($0) }
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(height: 120)
-                }
-                Section {
-                    Toggle("Deadline", isOn: $hasDeadline)
-                    if hasDeadline {
-                        DatePicker("By", selection: $deadline, in: Date.now..., displayedComponents: .date)
-                    }
-                } footer: {
-                    if kind == .raceTime {
-                        Text("Progress compares your goal with a time predicted from your recent runs (Riegel's formula).")
-                    }
-                }
-            }
+            form
             .navigationTitle("New goal")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: kind) { _, new in
@@ -130,11 +96,55 @@ struct AddGoalView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
-                        .disabled(kind == .raceTime && minutes * 60 + seconds == 0)
+                        .disabled(!canSave)
                 }
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var targetSection: some View {
+        switch kind {
+        case .weeklyKm, .monthlyKm, .yearlyKm:
+            Stepper("\(Int(km)) km", value: $km, in: 1...5000, step: kmStep)
+        case .runsPerWeek:
+            Stepper("\(Int(runsPerWeek)) runs", value: $runsPerWeek, in: 1...14)
+        case .raceTime:
+            Picker("Distance", selection: $raceDistance) {
+                ForEach(Records.distances) { d in Text(d.name).tag(d.name) }
+            }
+            RaceTimePicker(minutes: $minutes, seconds: $seconds)
+        }
+    }
+
+    private var canSave: Bool { kind != .raceTime || minutes * 60 + seconds > 0 }
+
+    private var kmStep: Double {
+        switch kind {
+        case .yearlyKm: return 50
+        case .monthlyKm: return 10
+        default: return 1
+        }
+    }
+
+    private var form: some View {
+        Form {
+            Picker("Goal", selection: $kind) {
+                ForEach(GoalKind.allCases) { k in Text(k.title).tag(k) }
+            }
+            targetSection
+            Section {
+                Toggle("Deadline", isOn: $hasDeadline)
+                if hasDeadline {
+                    DatePicker("By", selection: $deadline, in: Date.now..., displayedComponents: .date)
+                }
+            } footer: {
+                if kind == .raceTime {
+                    Text("Progress compares your goal with a time predicted from your recent runs (Riegel's formula).")
+                }
+            }
+        }
     }
 
     private func save() {
@@ -149,5 +159,23 @@ struct AddGoalView: View {
                             deadline: hasDeadline ? deadline : nil))
         try? context.save()
         dismiss()
+    }
+}
+
+private struct RaceTimePicker: View {
+    @Binding var minutes: Int
+    @Binding var seconds: Int
+
+    var body: some View {
+        HStack {
+            Picker("Minutes", selection: $minutes) {
+                ForEach(0..<360, id: \.self) { m in Text("\(m) min").tag(m) }
+            }
+            Picker("Seconds", selection: $seconds) {
+                ForEach(0..<60, id: \.self) { sec in Text("\(sec) s").tag(sec) }
+            }
+        }
+        .pickerStyle(.wheel)
+        .frame(height: 120)
     }
 }
