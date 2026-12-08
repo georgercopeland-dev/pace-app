@@ -8,5 +8,10 @@
 		<string>location</string>
 		<string>audio</string>
 	</array>
+	<!-- Shows Documents/Routes (GPX files) in the Files app under On My iPhone > Pace. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>

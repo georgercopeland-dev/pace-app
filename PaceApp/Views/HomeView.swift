@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @Query(sort: \DailyMetrics.day, order: .reverse) private var days: [DailyMetrics]
     @Query(sort: \RunRecord.start, order: .reverse) private var runs: [RunRecord]
+    @Query private var settingsRows: [UserSettings]
 
     private var today: DailyMetrics? {
         days.first { Calendar.current.isDateInToday($0.day) }
@@ -25,34 +26,56 @@ struct HomeView: View {
                     Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
                         .font(Theme.label(12)).tracking(1.5).foregroundStyle(Theme.secondaryText)
 
+                    let recovery = RecoveryEngine.score(for: .now, history: days.map(RecoveryInputs.init),
+                                                        sleepNeedMin: settingsRows.first?.sleepNeedMin ?? 480)
+                    let strainToday = StrainEngine.days(1, runs: runs, metrics: days, settings: settingsRows.first).last
                     HStack(spacing: 12) {
                         Panel {
                             VStack(spacing: 10) {
                                 SectionTitle(text: "Recovery")
-                                Ring(progress: Double(hrvNights) / Double(Baseline.provisionalNights), color: Theme.amber, lineWidth: 10) {
-                                    VStack(spacing: 0) {
-                                        Text("\(min(hrvNights, Baseline.provisionalNights))/\(Baseline.provisionalNights)")
-                                            .font(Theme.number(22))
-                                        Text("NIGHTS").font(Theme.label(9)).foregroundStyle(Theme.secondaryText)
+                                if let recovery {
+                                    Ring(progress: Double(recovery.score) / 100, color: recovery.zone.color, lineWidth: 10) {
+                                        VStack(spacing: 0) {
+                                            Text("\(recovery.score)%").font(Theme.number(26))
+                                            Text(recovery.isProvisional ? "PROVISIONAL" : "RECOVERED")
+                                                .font(Theme.label(8)).foregroundStyle(Theme.secondaryText)
+                                        }
                                     }
+                                    .frame(width: 104, height: 104)
+                                    Text(recovery.zone.title).font(.caption).foregroundStyle(recovery.zone.color)
+                                } else {
+                                    Ring(progress: Double(hrvNights) / Double(Baseline.provisionalNights), color: Theme.amber, lineWidth: 10) {
+                                        VStack(spacing: 0) {
+                                            Text("\(min(hrvNights, Baseline.provisionalNights))/\(Baseline.provisionalNights)")
+                                                .font(Theme.number(22))
+                                            Text("NIGHTS").font(Theme.label(9)).foregroundStyle(Theme.secondaryText)
+                                        }
+                                    }
+                                    .frame(width: 104, height: 104)
+                                    Text(hrvNights >= Baseline.provisionalNights ? "Waiting for today" : "Calibrating")
+                                        .font(.caption).foregroundStyle(Theme.secondaryText)
                                 }
-                                .frame(width: 104, height: 104)
-                                Text("Calibrating").font(.caption).foregroundStyle(Theme.secondaryText)
                             }
                         }
-                        Panel {
-                            VStack(spacing: 10) {
-                                SectionTitle(text: "Today")
-                                Ring(progress: (today?.exerciseMin ?? 0) / 30, color: Theme.gold, lineWidth: 10) {
-                                    VStack(spacing: 0) {
-                                        Text(Fmt.number(today?.exerciseMin)).font(Theme.number(22))
-                                        Text("EX MIN").font(Theme.label(9)).foregroundStyle(Theme.secondaryText)
+                        NavigationLink {
+                            StrainView()
+                        } label: {
+                            Panel {
+                                VStack(spacing: 10) {
+                                    SectionTitle(text: "Strain", trailing: "›")
+                                    Ring(progress: (strainToday?.strain ?? 0) / StrainEngine.maxStrain, color: Theme.strainBlue, lineWidth: 10) {
+                                        VStack(spacing: 0) {
+                                            Text(Fmt.number(strainToday?.strain ?? 0, digits: 1)).font(Theme.number(26))
+                                            Text("OF 21").font(Theme.label(9)).foregroundStyle(Theme.secondaryText)
+                                        }
                                     }
+                                    .frame(width: 104, height: 104)
+                                    Text(StrainEngine.target(forRecovery: recovery?.score).map { "Aim \(Int($0.lowerBound))–\(Int($0.upperBound))" } ?? "\(Fmt.number(today?.activeKcal)) kcal active")
+                                        .font(.caption).foregroundStyle(Theme.secondaryText)
                                 }
-                                .frame(width: 104, height: 104)
-                                Text("\(Fmt.number(today?.activeKcal)) kcal active").font(.caption).foregroundStyle(Theme.secondaryText)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
 
                     Panel {
@@ -71,8 +94,8 @@ struct HomeView: View {
                             SectionTitle(text: "Activity today")
                             HStack {
                                 StatTile(title: "Steps", value: Fmt.number(today?.steps))
-                                StatTile(title: "Distance", value: Fmt.number(today?.walkRunKm, digits: 1), unit: "km")
-                                StatTile(title: "Total", value: Fmt.number(today?.totalKcal), unit: "kcal")
+                                StatTile(title: "Exercise", value: Fmt.number(today?.exerciseMin), unit: "min")
+                                StatTile(title: "Active", value: Fmt.number(today?.activeKcal), unit: "kcal")
                             }
                         }
                     }
@@ -83,7 +106,10 @@ struct HomeView: View {
                             if runs.isEmpty {
                                 EmptyHint(text: "No runs yet. Import your Apple Health export in Settings to bring in past runs.")
                             } else {
-                                ForEach(runs.prefix(3)) { run in RunRow(run: run) }
+                                ForEach(runs.prefix(3)) { run in
+                                    NavigationLink { RunDetailView(run: run) } label: { RunRow(run: run) }
+                                        .buttonStyle(.plain)
+                                }
                             }
                         }
                     }
@@ -129,5 +155,6 @@ struct RunRow: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }

@@ -83,7 +83,13 @@ struct LogMorningMetricsIntent: AppIntent {
         if let v = row.restingHR { parts.append("RHR \(Int(v.rounded()))") }
         if let v = row.sleepAsleepMin { parts.append("sleep \(Fmt.hoursMinutes(v))") }
         let summary = parts.isEmpty ? "no values" : parts.joined(separator: ", ")
-        return .result(dialog: IntentDialog(stringLiteral: "Saved to Pace: \(summary)."))
+        var message = "Saved to Pace: \(summary)."
+        let history = (try? context.fetch(FetchDescriptor<DailyMetrics>())) ?? []
+        let need = UserSettings.current(in: context).sleepNeedMin
+        if let recovery = RecoveryEngine.score(for: today, history: history.map(RecoveryInputs.init), sleepNeedMin: need) {
+            message += " Recovery \(recovery.score)%: \(recovery.zone.title.lowercased())."
+        }
+        return .result(dialog: IntentDialog(stringLiteral: message))
     }
 
     @MainActor

@@ -43,7 +43,7 @@ struct SleepView: View {
                         }
                     }
                     trendPanel
-                    ComingInPhase(phase: 3, text: "Personal sleep need learned from your best-recovery nights")
+                    LearnedNeedPanel(days: days, settings: settingsRows.first)
                 }
                 .padding(16)
             }
@@ -157,6 +157,51 @@ struct StageBar: View {
                         Text(Fmt.hoursMinutes(stage.minutes)).font(Theme.number(14, weight: .bold))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+/// Sleep need learned from you: the average sleep before your best-recovered mornings.
+private struct LearnedNeedPanel: View {
+    let days: [DailyMetrics]
+    let settings: UserSettings?
+
+    private var learned: (minutes: Double, nights: Int)? {
+        let need = settings?.sleepNeedMin ?? 480
+        let scored = RecoveryEngine.history(days: 60, metrics: days, sleepNeedMin: need)
+        guard scored.count >= 10 else { return nil }
+        let asleepByDay = Dictionary(days.compactMap { d in d.sleepAsleepMin.map { (Calendar.current.startOfDay(for: d.day), $0) } },
+                                     uniquingKeysWith: { a, _ in a })
+        let top = scored.sorted { $0.score > $1.score }.prefix(max(3, scored.count / 3))
+        let sleeps = top.compactMap { asleepByDay[$0.day] }
+        guard sleeps.count >= 3 else { return nil }
+        let mean = sleeps.reduce(0, +) / Double(sleeps.count)
+        return (min(600, max(360, (mean / 5).rounded() * 5)), sleeps.count)
+    }
+
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(text: "Your sleep need")
+                if let learned {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(Fmt.hoursMinutes(learned.minutes)).font(Theme.number(28)).foregroundStyle(Theme.gold)
+                        Spacer()
+                        if let settings, abs(settings.sleepNeedMin - learned.minutes) >= 5 {
+                            Button("Use this") { settings.sleepNeedMin = learned.minutes }
+                                .buttonStyle(.borderedProminent)
+                                .foregroundStyle(.black)
+                        } else {
+                            Text("In use").font(.caption).foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    Text("The average sleep before your \(learned.nights) best-recovered mornings. Your current setting is \(Fmt.hoursMinutes(settings?.sleepNeedMin)).")
+                        .font(.caption).foregroundStyle(Theme.secondaryText)
+                } else {
+                    Text("After 10 days with a recovery score, Pace works out how much sleep you need from the nights before your best mornings. Until then it uses \(Fmt.hoursMinutes(settings?.sleepNeedMin ?? 480)), which you can change in Settings.")
+                        .font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
             }
         }
