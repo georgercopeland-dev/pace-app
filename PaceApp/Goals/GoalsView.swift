@@ -87,20 +87,34 @@ struct AddGoalView: View {
     var body: some View {
         NavigationStack {
             form
-            .navigationTitle("New goal")
-            .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: kind) { _, new in
-                km = new == .yearlyKm ? 1000 : (new == .monthlyKm ? 100 : 25)
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(!canSave)
-                }
-            }
+                .navigationTitle("New goal")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbarContent }
         }
+        .onChange(of: kind) { _, newKind in resetDistance(for: newKind) }
         .presentationDetents([.medium, .large])
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel", action: cancel)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Save", action: save).disabled(!canSave)
+        }
+    }
+
+    private func cancel() {
+        dismiss()
+    }
+
+    private func resetDistance(for newKind: GoalKind) {
+        switch newKind {
+        case .yearlyKm: km = 1000
+        case .monthlyKm: km = 100
+        default: km = 25
+        }
     }
 
     @ViewBuilder
